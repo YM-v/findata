@@ -98,7 +98,7 @@ impl Write for CsvWriter {
             tr.amount,
             tr.timestamp,
             get_tr_status_str(tr.status),
-            tr.description
+            tr.description.replace("\"", "\"\"") // escape double-quotes according to RFC 4180
         )?;
 
         Ok(())
@@ -125,7 +125,7 @@ DESCRIPTION: "{}"
             tr.amount,
             tr.timestamp,
             get_tr_status_str(tr.status),
-            tr.description
+            tr.description.replace("\"", "\"\"") // escape double-quotes according to RFC 4180
         )?;
 
         Ok(())
@@ -220,6 +220,32 @@ mod tests {
     }
 
     #[test]
+    fn write_to_csv_writer_2() {
+        let mut buf = io::Cursor::new(Vec::new());
+        let mut writer = Writer::new("csv").unwrap();
+
+        let tr = Transaction {
+            tx_id: 178,
+            tx_type: 1,
+            from_user_id: 500,
+            to_user_id: 200,
+            amount: 100000,
+            timestamp: 8000,
+            status: 2,
+            description: "\"Hello\", Yuriy\nHow \"are\" you!".to_string(),
+        };
+
+        let result = writer.write(&tr, &mut buf);
+        assert!(result.is_ok());
+        let data = buf.into_inner();
+        #[rustfmt::skip]
+        let expected =
+            b"TX_ID,TX_TYPE,FROM_USER_ID,TO_USER_ID,AMOUNT,TIMESTAMP,STATUS,DESCRIPTION\n\
+            178,TRANSFER,500,200,100000,8000,PENDING,\"\"\"Hello\"\", Yuriy\nHow \"\"are\"\" you!\"\n";
+        assert_eq!(data, expected);
+    }
+
+    #[test]
     fn write_to_txt_writer_1() {
         let mut buf = io::Cursor::new(Vec::new());
         let mut writer = Writer::new("txt").unwrap();
@@ -248,6 +274,39 @@ mod tests {
             TIMESTAMP: 8000\n\
             STATUS: PENDING\n\
             DESCRIPTION: \"Description ???\"\n\
+            \n";
+        assert_eq!(data, expected);
+    }
+
+    #[test]
+    fn write_to_txt_writer_2() {
+        let mut buf = io::Cursor::new(Vec::new());
+        let mut writer = Writer::new("txt").unwrap();
+
+        let tr = Transaction {
+            tx_id: 178,
+            tx_type: 1,
+            from_user_id: 500,
+            to_user_id: 200,
+            amount: 100000,
+            timestamp: 8000,
+            status: 2,
+            description: "\"Hello\", Yuriy\nHow \"are\" you!".to_string(),
+        };
+
+        let result = writer.write(&tr, &mut buf);
+        assert!(result.is_ok());
+        let data = buf.into_inner();
+        #[rustfmt::skip]
+        let expected =
+            b"TX_ID: 178\n\
+            TX_TYPE: TRANSFER\n\
+            FROM_USER_ID: 500\n\
+            TO_USER_ID: 200\n\
+            AMOUNT: 100000\n\
+            TIMESTAMP: 8000\n\
+            STATUS: PENDING\n\
+            DESCRIPTION: \"\"\"Hello\"\", Yuriy\nHow \"\"are\"\" you!\"\n\
             \n";
         assert_eq!(data, expected);
     }

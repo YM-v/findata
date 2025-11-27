@@ -191,9 +191,28 @@ impl Read for CsvReader {
             }
         }
 
-        let parts: Vec<&str> = line.trim().splitn(8, ',').collect();
+        let mut parts: Vec<&str> = line.trim_start().splitn(8, ',').collect();
         if parts.len() != 8 {
             return Err(Error::InvalidData("Invalid CSV line".to_string()));
+        }
+
+        let mut description = parts[7].to_string();
+        if parts[7].trim_start().starts_with('"') {
+            // special processing for description in double quotes
+            let mut extra_line = String::new();
+            let mut double_quotes_count = description.chars().filter(|&c| c == '"').count();
+            while double_quotes_count % 2 != 0 {
+                extra_line.clear();
+                let num_bytes = input.read_line(&mut extra_line)?;
+                if num_bytes == 0 {
+                    return Err(Error::InvalidData("Transaction data missing".to_string()));
+                }
+                double_quotes_count += extra_line.chars().filter(|&c| c == '"').count();
+                description += &extra_line;
+            }
+            parts[7] = description.trim();
+        } else {
+            parts[7] = parts[7].trim_end();
         }
 
         build_transaction(&parts)
@@ -239,14 +258,32 @@ impl Read for TxtReader {
                 return Err(Error::InvalidData(format!("Duplicate key: {}", key)));
             }
 
-            let value = value.trim();
-            if value.is_empty() {
-                return Err(Error::InvalidData(format!(
-                    "There is no value for the key: {}",
-                    key
-                )));
+            if i < 7 || !value.trim_start().starts_with('"') {
+                let value = value.trim();
+                if value.is_empty() {
+                    return Err(Error::InvalidData(format!(
+                        "There is no value for the key: {}",
+                        key
+                    )));
+                }
+
+                parts[i] = value.to_string();
+            } else {
+                // special processing for description in double quotes
+                let mut description = value.to_string();
+                let mut double_quotes_count = description.chars().filter(|&c| c == '"').count();
+                while double_quotes_count % 2 != 0 {
+                    line.clear();
+                    let num_bytes = input.read_line(&mut line)?;
+                    if num_bytes == 0 {
+                        return Err(Error::InvalidData("Transaction data missing".to_string()));
+                    }
+                    double_quotes_count += line.chars().filter(|&c| c == '"').count();
+                    description += &line;
+                }
+                parts[i] = description.trim().to_string();
             }
-            parts[i] = value.to_string();
+
             num_filled_parts += 1;
 
             // Reading the next line.
@@ -665,6 +702,49 @@ mod tests {
     }
 
     #[test]
+    fn read_from_csv_reader_6() {
+        #[rustfmt::skip]
+        let mut buf = io::Cursor::new(concat!(
+            "TX_ID,TX_TYPE,FROM_USER_ID,TO_USER_ID,AMOUNT,TIMESTAMP,STATUS,DESCRIPTION\n",
+            "4236,TRANSFER,26456,90835,8741,989784,FAILURE,\"This, is, \"multiline\"\n description \"with\" commas\n,double quotes and new lines\"\n",
+            "134,WITHDRAWAL,315,2,55,373,PENDING,\"This,\"\" is,\n the\n \"@@@\" description\"\n",
+        ).as_bytes());
+
+        let mut reader = Reader::new("csv").unwrap();
+
+        let result = reader.read(&mut buf);
+        assert!(result.is_ok());
+        let tr = result.unwrap();
+        assert_eq!(tr.tx_id, 4236);
+        assert_eq!(tr.tx_type, 1);
+        assert_eq!(tr.from_user_id, 26456);
+        assert_eq!(tr.to_user_id, 90835);
+        assert_eq!(tr.amount, 8741);
+        assert_eq!(tr.timestamp, 989784);
+        assert_eq!(tr.status, 1);
+        assert!(
+            tr.description
+                == "This, is, \"multiline\"\n description \"with\" commas\n,double quotes and new lines"
+        );
+
+        let result = reader.read(&mut buf);
+        assert!(result.is_ok());
+        let tr = result.unwrap();
+        assert_eq!(tr.tx_id, 134);
+        assert_eq!(tr.tx_type, 2);
+        assert_eq!(tr.from_user_id, 315);
+        assert_eq!(tr.to_user_id, 2);
+        assert_eq!(tr.amount, 55);
+        assert_eq!(tr.timestamp, 373);
+        assert_eq!(tr.status, 2);
+        assert!(tr.description == "This,\"\" is,\n the\n \"@@@\" description");
+
+        let result = reader.read(&mut buf);
+        assert!(result.is_err());
+        assert!(matches!(result.err().unwrap(), Error::Eof));
+    }
+
+    #[test]
     fn read_from_txt_reader_1() {
         #[rustfmt::skip]
         let mut buf = io::Cursor::new(concat!(
@@ -775,6 +855,68 @@ mod tests {
         let result = reader.read(&mut buf);
         assert!(result.is_err());
         assert!(matches!(result.err().unwrap(), Error::InvalidData(_)));
+
+        let result = reader.read(&mut buf);
+        assert!(result.is_err());
+        assert!(matches!(result.err().unwrap(), Error::Eof));
+    }
+
+    #[test]
+    fn read_from_txt_reader_4() {
+        #[rustfmt::skip]
+        let mut buf = io::Cursor::new(concat!(
+            "# This is comment\n",
+            "TX_ID: 254245\n",
+            "TX_TYPE: DEPOSIT\n",
+            "FROM_USER_ID: 156\n",
+            "TO_USER_ID: 923424\n",
+            "AMOUNT: 1241\n",
+            "TIMESTAMP: 1341841431\n",
+            "STATUS: SUCCESS\n",
+            "DESCRIPTION: \"This, is, \"multiline\"\n description \"with\" commas\n,double quotes and new lines\"",
+            "\n",
+            "# This is comment too\n",
+            "\n",
+            "\n",
+            "DESCRIPTION: \"This,\"\" is,\n the\n \"@@@\" description\"\n",
+            "FROM_USER_ID: 23\n",
+            "TIMESTAMP: 89242424\n",
+            "TO_USER_ID: 0\n",
+            "# Comment !!!\n",
+            "TX_ID: 1\n",
+            "AMOUNT: 1000000\n",
+            "STATUS: PENDING\n",
+            "TX_TYPE: WITHDRAWAL\n",
+        ).as_bytes());
+
+        let mut reader = Reader::new("txt").unwrap();
+
+        let result = reader.read(&mut buf);
+        assert!(result.is_ok());
+        let tr = result.unwrap();
+        assert_eq!(tr.tx_id, 254245);
+        assert_eq!(tr.tx_type, 0);
+        assert_eq!(tr.from_user_id, 156);
+        assert_eq!(tr.to_user_id, 923424);
+        assert_eq!(tr.amount, 1241);
+        assert_eq!(tr.timestamp, 1341841431);
+        assert_eq!(tr.status, 0);
+        assert!(
+            tr.description
+                == "This, is, \"multiline\"\n description \"with\" commas\n,double quotes and new lines"
+        );
+
+        let result = reader.read(&mut buf);
+        assert!(result.is_ok());
+        let tr = result.unwrap();
+        assert_eq!(tr.tx_id, 1);
+        assert_eq!(tr.tx_type, 2);
+        assert_eq!(tr.from_user_id, 23);
+        assert_eq!(tr.to_user_id, 0);
+        assert_eq!(tr.amount, 1000000);
+        assert_eq!(tr.timestamp, 89242424);
+        assert_eq!(tr.status, 2);
+        assert!(tr.description == "This,\"\" is,\n the\n \"@@@\" description");
 
         let result = reader.read(&mut buf);
         assert!(result.is_err());
