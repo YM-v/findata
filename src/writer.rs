@@ -45,12 +45,17 @@ trait Write {
 }
 
 use crate::reader::BIN_MAGIC;
+use crate::reader::BIN_MAX_DESC_LEN;
+use crate::reader::BIN_MIN_RECORD_SIZE;
 use crate::reader::CSV_HEADER;
 
 impl Write for BinWriter {
     fn write(&mut self, tr: &Transaction, output: &mut impl io::Write) -> Result<(), Error> {
+        if tr.description.len() > BIN_MAX_DESC_LEN {
+            return Err(Error::DescriptionTooLong);
+        }
         output.write_all(BIN_MAGIC)?;
-        output.write_u32::<BigEndian>(46 + (tr.description.len() as u32))?;
+        output.write_u32::<BigEndian>(BIN_MIN_RECORD_SIZE + (tr.description.len() as u32))?;
         output.write_u64::<BigEndian>(tr.tx_id)?;
         output.write_u8(tr.tx_type as u8)?;
         output.write_u64::<BigEndian>(tr.from_user_id)?;

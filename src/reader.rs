@@ -43,6 +43,8 @@ trait Read {
 }
 
 pub(crate) const BIN_MAGIC: &[u8] = b"YPBN";
+pub(crate) const BIN_MIN_RECORD_SIZE: u32 = 46;
+pub(crate) const BIN_MAX_DESC_LEN: usize = 1 * 1024 * 1024;
 pub(crate) const CSV_HEADER: &str =
     "TX_ID,TX_TYPE,FROM_USER_ID,TO_USER_ID,AMOUNT,TIMESTAMP,STATUS,DESCRIPTION";
 
@@ -84,7 +86,7 @@ impl Read for BinReader {
         }
 
         let record_size = input.read_u32::<BigEndian>()?;
-        if record_size < 46 {
+        if record_size < BIN_MIN_RECORD_SIZE {
             return Err(Error::InvalidRecordSize);
         }
 
@@ -108,6 +110,9 @@ impl Read for BinReader {
             _ => return Err(Error::InvalidData("STATUS: Unknown value".to_string())),
         };
         let desc_len = input.read_u32::<BigEndian>()?;
+        if desc_len as usize > BIN_MAX_DESC_LEN {
+            return Err(Error::DescriptionTooLong);
+        }
         let mut buf = vec![0u8; desc_len as usize];
         input.read_exact(&mut buf)?;
         let description = match String::from_utf8(buf) {
@@ -115,8 +120,8 @@ impl Read for BinReader {
             Err(err) => return Err(Error::InvalidData(format!("DESCRIPTION: {}", err))),
         };
 
-        if record_size > 46 + desc_len {
-            input.consume((record_size - 46 - desc_len) as usize);
+        if record_size > BIN_MIN_RECORD_SIZE + desc_len {
+            input.consume((record_size - BIN_MIN_RECORD_SIZE - desc_len) as usize);
         }
 
         Ok(Transaction {

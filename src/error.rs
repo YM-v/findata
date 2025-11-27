@@ -23,6 +23,9 @@ pub enum Error {
     /// Invalid record size value in binary format.
     InvalidRecordSize,
 
+    /// The description length exceeds the allowed limit.
+    DescriptionTooLong,
+
     /// The transaction data is invalid.
     /// Details are in the internal string.
     InvalidData(String),
@@ -52,6 +55,7 @@ impl fmt::Display for Error {
             Error::FileHeaderNotFound => write!(f, "File header not found"),
             Error::UnexpectedData(sz) => write!(f, "Unexpected data ({} byte(s))", sz),
             Error::InvalidRecordSize => write!(f, "Invalid record size"),
+            Error::DescriptionTooLong => write!(f, "Description too long"),
             Error::InvalidData(s) => write!(f, "Invalid data: {}", s),
         }
     }
