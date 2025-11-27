@@ -47,7 +47,7 @@ use crate::reader::CSV_HEADER;
 
 impl Write for BinWriter {
     fn write(&mut self, tr: &Transaction, output: &mut impl io::Write) -> Result<(), Error> {
-        output.write(BIN_MAGIC)?;
+        output.write_all(BIN_MAGIC)?;
         output.write_u32::<BigEndian>(46 + (tr.description.len() as u32))?;
         output.write_u64::<BigEndian>(tr.tx_id)?;
         output.write_u8(tr.tx_type)?;
@@ -57,7 +57,8 @@ impl Write for BinWriter {
         output.write_u64::<BigEndian>(tr.timestamp)?;
         output.write_u8(tr.status)?;
         output.write_u32::<BigEndian>(tr.description.len() as u32)?;
-        output.write(tr.description.as_bytes())?;
+        output.write_all(tr.description.as_bytes())?;
+        output.flush()?;
         Ok(())
     }
 }
