@@ -83,7 +83,7 @@ fn main() -> ExitCode {
     };
 
     let mut diff_writer =
-        TrWriter::new("txt", io::stdout()).expect("'txt' writer must be available");
+        TrWriter::new("txt", io::stdout().lock()).expect("'txt' writer must be available");
 
     let mut it1 = reader1.transactions();
     let mut it2 = reader2.transactions();
