@@ -27,13 +27,29 @@ use writer::Writer;
 #[derive(Debug, PartialEq)]
 pub struct Transaction {
     tx_id: u64,
-    tx_type: u8,
+    tx_type: TrType,
     from_user_id: u64,
     to_user_id: u64,
     amount: u64,
     timestamp: u64,
-    status: u8,
+    status: TrStatus,
     description: String,
+}
+
+#[derive(Debug, PartialEq, Copy, Clone)]
+#[repr(u8)]
+pub(crate) enum TrType {
+    Deposit = 0,
+    Transfer = 1,
+    Withdrawal = 2,
+}
+
+#[derive(Debug, PartialEq, Copy, Clone)]
+#[repr(u8)]
+pub(crate) enum TrStatus {
+    Success = 0,
+    Failure = 1,
+    Pending = 2,
 }
 
 /// Financial data reader.

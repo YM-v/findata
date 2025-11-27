@@ -5,6 +5,8 @@ use std::str::FromStr;
 use byteorder::{BigEndian, ReadBytesExt};
 
 use crate::Error;
+use crate::TrStatus;
+use crate::TrType;
 use crate::Transaction;
 
 pub(crate) enum Reader {
@@ -88,17 +90,23 @@ impl Read for BinReader {
 
         let tx_id = input.read_u64::<BigEndian>()?;
         let tx_type = input.read_u8()?;
-        if tx_type > 2 {
-            return Err(Error::InvalidData("TX_TYPE: Unknown value".to_string()));
-        }
+        let tx_type = match tx_type {
+            0 => TrType::Deposit,
+            1 => TrType::Transfer,
+            2 => TrType::Withdrawal,
+            _ => return Err(Error::InvalidData("TX_TYPE: Unknown value".to_string())),
+        };
         let from_user_id = input.read_u64::<BigEndian>()?;
         let to_user_id = input.read_u64::<BigEndian>()?;
         let amount = input.read_u64::<BigEndian>()?;
         let timestamp = input.read_u64::<BigEndian>()?;
         let status = input.read_u8()?;
-        if status > 2 {
-            return Err(Error::InvalidData("STATUS: Unknown value".to_string()));
-        }
+        let status = match status {
+            0 => TrStatus::Success,
+            1 => TrStatus::Failure,
+            2 => TrStatus::Pending,
+            _ => return Err(Error::InvalidData("STATUS: Unknown value".to_string())),
+        };
         let desc_len = input.read_u32::<BigEndian>()?;
         let mut buf = vec![0u8; desc_len as usize];
         input.read_exact(&mut buf)?;
@@ -138,10 +146,10 @@ where
 fn build_transaction(parts: &[&str]) -> Result<Transaction, Error> {
     let tx_id = parse_field::<u64>("TX_ID", parts[0])?;
 
-    let tx_type: u8 = match parts[1] {
-        "DEPOSIT" => 0,
-        "TRANSFER" => 1,
-        "WITHDRAWAL" => 2,
+    let tx_type = match parts[1] {
+        "DEPOSIT" => TrType::Deposit,
+        "TRANSFER" => TrType::Transfer,
+        "WITHDRAWAL" => TrType::Withdrawal,
         _ => return Err(Error::InvalidData("TX_TYPE: Unknown value".to_string())),
     };
 
@@ -150,10 +158,10 @@ fn build_transaction(parts: &[&str]) -> Result<Transaction, Error> {
     let amount = parse_field::<u64>("AMOUNT", parts[4])?;
     let timestamp = parse_field::<u64>("TIMESTAMP", parts[5])?;
 
-    let status: u8 = match parts[6] {
-        "SUCCESS" => 0,
-        "FAILURE" => 1,
-        "PENDING" => 2,
+    let status = match parts[6] {
+        "SUCCESS" => TrStatus::Success,
+        "FAILURE" => TrStatus::Failure,
+        "PENDING" => TrStatus::Pending,
         _ => return Err(Error::InvalidData("STATUS: Unknown value".to_string())),
     };
 
@@ -365,12 +373,12 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 18);
-        assert_eq!(tr.tx_type, 1);
+        assert_eq!(tr.tx_type, TrType::Transfer);
         assert_eq!(tr.from_user_id, 1);
         assert_eq!(tr.to_user_id, 2);
         assert_eq!(tr.amount, 53);
         assert_eq!(tr.timestamp, 19);
-        assert_eq!(tr.status, 2);
+        assert_eq!(tr.status, TrStatus::Pending);
         assert!(tr.description.is_empty());
 
         let result = reader.read(&mut buf);
@@ -405,12 +413,12 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 18);
-        assert_eq!(tr.tx_type, 1);
+        assert_eq!(tr.tx_type, TrType::Transfer);
         assert_eq!(tr.from_user_id, 1);
         assert_eq!(tr.to_user_id, 2);
         assert_eq!(tr.amount, 53);
         assert_eq!(tr.timestamp, 19);
-        assert_eq!(tr.status, 2);
+        assert_eq!(tr.status, TrStatus::Pending);
         assert!(tr.description.is_empty());
 
         let result = reader.read(&mut buf);
@@ -451,24 +459,24 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 18);
-        assert_eq!(tr.tx_type, 1);
+        assert_eq!(tr.tx_type, TrType::Transfer);
         assert_eq!(tr.from_user_id, 1);
         assert_eq!(tr.to_user_id, 2);
         assert_eq!(tr.amount, 53);
         assert_eq!(tr.timestamp, 19);
-        assert_eq!(tr.status, 2);
+        assert_eq!(tr.status, TrStatus::Pending);
         assert!(tr.description.is_empty());
 
         let result = reader.read(&mut buf);
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 65793);
-        assert_eq!(tr.tx_type, 2);
+        assert_eq!(tr.tx_type, TrType::Withdrawal);
         assert_eq!(tr.from_user_id, 513);
         assert_eq!(tr.to_user_id, 327682);
         assert_eq!(tr.amount, 72623859790382856);
         assert_eq!(tr.timestamp, 578437695752307201);
-        assert_eq!(tr.status, 0);
+        assert_eq!(tr.status, TrStatus::Success);
         assert!(tr.description == "Hello World!");
 
         let result = reader.read(&mut buf);
@@ -561,12 +569,12 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 254245);
-        assert_eq!(tr.tx_type, 0);
+        assert_eq!(tr.tx_type, TrType::Deposit);
         assert_eq!(tr.from_user_id, 156);
         assert_eq!(tr.to_user_id, 923424);
         assert_eq!(tr.amount, 1241);
         assert_eq!(tr.timestamp, 1341841431);
-        assert_eq!(tr.status, 0);
+        assert_eq!(tr.status, TrStatus::Success);
         assert!(tr.description.is_empty());
 
         let result = reader.read(&mut buf);
@@ -605,36 +613,36 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 254245);
-        assert_eq!(tr.tx_type, 0);
+        assert_eq!(tr.tx_type, TrType::Deposit);
         assert_eq!(tr.from_user_id, 156);
         assert_eq!(tr.to_user_id, 923424);
         assert_eq!(tr.amount, 1241);
         assert_eq!(tr.timestamp, 1341841431);
-        assert_eq!(tr.status, 0);
+        assert_eq!(tr.status, TrStatus::Success);
         assert!(tr.description.is_empty());
 
         let result = reader.read(&mut buf);
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 4236);
-        assert_eq!(tr.tx_type, 1);
+        assert_eq!(tr.tx_type, TrType::Transfer);
         assert_eq!(tr.from_user_id, 26456);
         assert_eq!(tr.to_user_id, 90835);
         assert_eq!(tr.amount, 8741);
         assert_eq!(tr.timestamp, 989784);
-        assert_eq!(tr.status, 1);
+        assert_eq!(tr.status, TrStatus::Failure);
         assert!(tr.description == "Another mortgage payment");
 
         let result = reader.read(&mut buf);
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 134);
-        assert_eq!(tr.tx_type, 2);
+        assert_eq!(tr.tx_type, TrType::Withdrawal);
         assert_eq!(tr.from_user_id, 315);
         assert_eq!(tr.to_user_id, 2);
         assert_eq!(tr.amount, 55);
         assert_eq!(tr.timestamp, 373);
-        assert_eq!(tr.status, 2);
+        assert_eq!(tr.status, TrStatus::Pending);
         assert!(tr.description == "Car loan repayment");
 
         let result = reader.read(&mut buf);
@@ -676,24 +684,24 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 4236);
-        assert_eq!(tr.tx_type, 1);
+        assert_eq!(tr.tx_type, TrType::Transfer);
         assert_eq!(tr.from_user_id, 26456);
         assert_eq!(tr.to_user_id, 90835);
         assert_eq!(tr.amount, 8741);
         assert_eq!(tr.timestamp, 989784);
-        assert_eq!(tr.status, 1);
+        assert_eq!(tr.status, TrStatus::Failure);
         assert!(tr.description == "Another, mortgage payment");
 
         let result = reader.read(&mut buf);
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 134);
-        assert_eq!(tr.tx_type, 2);
+        assert_eq!(tr.tx_type, TrType::Withdrawal);
         assert_eq!(tr.from_user_id, 315);
         assert_eq!(tr.to_user_id, 2);
         assert_eq!(tr.amount, 55);
         assert_eq!(tr.timestamp, 373);
-        assert_eq!(tr.status, 2);
+        assert_eq!(tr.status, TrStatus::Pending);
         assert!(tr.description == "Car, loan,, repayment,");
 
         let result = reader.read(&mut buf);
@@ -716,12 +724,12 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 4236);
-        assert_eq!(tr.tx_type, 1);
+        assert_eq!(tr.tx_type, TrType::Transfer);
         assert_eq!(tr.from_user_id, 26456);
         assert_eq!(tr.to_user_id, 90835);
         assert_eq!(tr.amount, 8741);
         assert_eq!(tr.timestamp, 989784);
-        assert_eq!(tr.status, 1);
+        assert_eq!(tr.status, TrStatus::Failure);
         assert!(
             tr.description
                 == "This, is, \"multiline\"\n description \"with\" commas\n,double quotes and new lines"
@@ -731,12 +739,12 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 134);
-        assert_eq!(tr.tx_type, 2);
+        assert_eq!(tr.tx_type, TrType::Withdrawal);
         assert_eq!(tr.from_user_id, 315);
         assert_eq!(tr.to_user_id, 2);
         assert_eq!(tr.amount, 55);
         assert_eq!(tr.timestamp, 373);
-        assert_eq!(tr.status, 2);
+        assert_eq!(tr.status, TrStatus::Pending);
         assert!(tr.description == "This,\"\" is,\n the\n \"@@@\" description");
 
         let result = reader.read(&mut buf);
@@ -764,12 +772,12 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 254245);
-        assert_eq!(tr.tx_type, 0);
+        assert_eq!(tr.tx_type, TrType::Deposit);
         assert_eq!(tr.from_user_id, 156);
         assert_eq!(tr.to_user_id, 923424);
         assert_eq!(tr.amount, 1241);
         assert_eq!(tr.timestamp, 1341841431);
-        assert_eq!(tr.status, 0);
+        assert_eq!(tr.status, TrStatus::Success);
         assert!(tr.description.is_empty());
 
         let result = reader.read(&mut buf);
@@ -811,24 +819,24 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 254245);
-        assert_eq!(tr.tx_type, 0);
+        assert_eq!(tr.tx_type, TrType::Deposit);
         assert_eq!(tr.from_user_id, 156);
         assert_eq!(tr.to_user_id, 923424);
         assert_eq!(tr.amount, 1241);
         assert_eq!(tr.timestamp, 1341841431);
-        assert_eq!(tr.status, 0);
+        assert_eq!(tr.status, TrStatus::Success);
         assert!(tr.description.is_empty());
 
         let result = reader.read(&mut buf);
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 1);
-        assert_eq!(tr.tx_type, 2);
+        assert_eq!(tr.tx_type, TrType::Withdrawal);
         assert_eq!(tr.from_user_id, 23);
         assert_eq!(tr.to_user_id, 0);
         assert_eq!(tr.amount, 1000000);
         assert_eq!(tr.timestamp, 89242424);
-        assert_eq!(tr.status, 2);
+        assert_eq!(tr.status, TrStatus::Pending);
         assert!(tr.description == "This is the description");
 
         let result = reader.read(&mut buf);
@@ -895,12 +903,12 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 254245);
-        assert_eq!(tr.tx_type, 0);
+        assert_eq!(tr.tx_type, TrType::Deposit);
         assert_eq!(tr.from_user_id, 156);
         assert_eq!(tr.to_user_id, 923424);
         assert_eq!(tr.amount, 1241);
         assert_eq!(tr.timestamp, 1341841431);
-        assert_eq!(tr.status, 0);
+        assert_eq!(tr.status, TrStatus::Success);
         assert!(
             tr.description
                 == "This, is, \"multiline\"\n description \"with\" commas\n,double quotes and new lines"
@@ -910,12 +918,12 @@ mod tests {
         assert!(result.is_ok());
         let tr = result.unwrap();
         assert_eq!(tr.tx_id, 1);
-        assert_eq!(tr.tx_type, 2);
+        assert_eq!(tr.tx_type, TrType::Withdrawal);
         assert_eq!(tr.from_user_id, 23);
         assert_eq!(tr.to_user_id, 0);
         assert_eq!(tr.amount, 1000000);
         assert_eq!(tr.timestamp, 89242424);
-        assert_eq!(tr.status, 2);
+        assert_eq!(tr.status, TrStatus::Pending);
         assert!(tr.description == "This,\"\" is,\n the\n \"@@@\" description");
 
         let result = reader.read(&mut buf);

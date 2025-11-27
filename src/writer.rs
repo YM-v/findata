@@ -3,6 +3,8 @@ use std::io;
 use byteorder::{BigEndian, WriteBytesExt};
 
 use crate::Error;
+use crate::TrStatus;
+use crate::TrType;
 use crate::Transaction;
 
 pub(crate) enum Writer {
@@ -50,12 +52,12 @@ impl Write for BinWriter {
         output.write_all(BIN_MAGIC)?;
         output.write_u32::<BigEndian>(46 + (tr.description.len() as u32))?;
         output.write_u64::<BigEndian>(tr.tx_id)?;
-        output.write_u8(tr.tx_type)?;
+        output.write_u8(tr.tx_type as u8)?;
         output.write_u64::<BigEndian>(tr.from_user_id)?;
         output.write_u64::<BigEndian>(tr.to_user_id)?;
         output.write_u64::<BigEndian>(tr.amount)?;
         output.write_u64::<BigEndian>(tr.timestamp)?;
-        output.write_u8(tr.status)?;
+        output.write_u8(tr.status as u8)?;
         output.write_u32::<BigEndian>(tr.description.len() as u32)?;
         output.write_all(tr.description.as_bytes())?;
         output.flush()?;
@@ -63,21 +65,19 @@ impl Write for BinWriter {
     }
 }
 
-fn get_tr_type_str(tr_type: u8) -> &'static str {
+fn get_tr_type_str(tr_type: TrType) -> &'static str {
     match tr_type {
-        0 => "DEPOSIT",
-        1 => "TRANSFER",
-        2 => "WITHDRAWAL",
-        _ => panic!("Unexpected transaction type"),
+        TrType::Deposit => "DEPOSIT",
+        TrType::Transfer => "TRANSFER",
+        TrType::Withdrawal => "WITHDRAWAL",
     }
 }
 
-fn get_tr_status_str(tr_status: u8) -> &'static str {
+fn get_tr_status_str(tr_status: TrStatus) -> &'static str {
     match tr_status {
-        0 => "SUCCESS",
-        1 => "FAILURE",
-        2 => "PENDING",
-        _ => panic!("Unexpected transaction status"),
+        TrStatus::Success => "SUCCESS",
+        TrStatus::Failure => "FAILURE",
+        TrStatus::Pending => "PENDING",
     }
 }
 
@@ -164,12 +164,12 @@ mod tests {
 
         let tr = Transaction {
             tx_id: 178,
-            tx_type: 1,
+            tx_type: TrType::Transfer,
             from_user_id: 500,
             to_user_id: 200,
             amount: 100000,
             timestamp: 8000,
-            status: 2,
+            status: TrStatus::Pending,
             description: "Description ???".to_string(),
         };
 
@@ -200,12 +200,12 @@ mod tests {
 
         let tr = Transaction {
             tx_id: 178,
-            tx_type: 1,
+            tx_type: TrType::Transfer,
             from_user_id: 500,
             to_user_id: 200,
             amount: 100000,
             timestamp: 8000,
-            status: 2,
+            status: TrStatus::Pending,
             description: "Description ???".to_string(),
         };
 
@@ -226,12 +226,12 @@ mod tests {
 
         let tr = Transaction {
             tx_id: 178,
-            tx_type: 1,
+            tx_type: TrType::Transfer,
             from_user_id: 500,
             to_user_id: 200,
             amount: 100000,
             timestamp: 8000,
-            status: 2,
+            status: TrStatus::Pending,
             description: "\"Hello\", Yuriy\nHow \"are\" you!".to_string(),
         };
 
@@ -252,12 +252,12 @@ mod tests {
 
         let tr = Transaction {
             tx_id: 178,
-            tx_type: 1,
+            tx_type: TrType::Transfer,
             from_user_id: 500,
             to_user_id: 200,
             amount: 100000,
             timestamp: 8000,
-            status: 2,
+            status: TrStatus::Pending,
             description: "Description ???".to_string(),
         };
 
@@ -285,12 +285,12 @@ mod tests {
 
         let tr = Transaction {
             tx_id: 178,
-            tx_type: 1,
+            tx_type: TrType::Transfer,
             from_user_id: 500,
             to_user_id: 200,
             amount: 100000,
             timestamp: 8000,
-            status: 2,
+            status: TrStatus::Pending,
             description: "\"Hello\", Yuriy\nHow \"are\" you!".to_string(),
         };
 
