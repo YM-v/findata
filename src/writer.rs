@@ -14,12 +14,12 @@ pub(crate) enum Writer {
 }
 
 impl Writer {
-    pub(crate) fn new(format: &str) -> Option<Self> {
+    pub(crate) fn new(format: &str) -> Result<Self, Error> {
         match format.to_lowercase().as_str() {
-            "bin" | "binary" => Some(Writer::BinWriter(BinWriter)),
-            "csv" => Some(Writer::CsvWriter(CsvWriter(false))),
-            "txt" | "text" => Some(Writer::TxtWriter(TxtWriter)),
-            _ => None,
+            "bin" | "binary" => Ok(Writer::BinWriter(BinWriter)),
+            "csv" => Ok(Writer::CsvWriter(CsvWriter(false))),
+            "txt" | "text" => Ok(Writer::TxtWriter(TxtWriter)),
+            _ => Err(Error::UnsupportedFormat),
         }
     }
 
@@ -139,21 +139,21 @@ mod tests {
     #[test]
     fn create_bin_writer() {
         let writer = Writer::new("bin");
-        assert!(writer.is_some());
+        assert!(writer.is_ok());
         assert!(matches!(writer.unwrap(), Writer::BinWriter(_)));
     }
 
     #[test]
     fn create_csv_writer() {
         let writer = Writer::new("csv");
-        assert!(writer.is_some());
+        assert!(writer.is_ok());
         assert!(matches!(writer.unwrap(), Writer::CsvWriter(w) if w.0 == false));
     }
 
     #[test]
     fn create_txt_writer() {
         let writer = Writer::new("txt");
-        assert!(writer.is_some());
+        assert!(writer.is_ok());
         assert!(matches!(writer.unwrap(), Writer::TxtWriter(_)));
     }
 

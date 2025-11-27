@@ -4,6 +4,9 @@ use std::io;
 /// Transaction read/write errors
 #[derive(Debug)]
 pub enum Error {
+    /// Unsupported format for reading or writing
+    UnsupportedFormat,
+
     /// I/O errors received from the I/O library.
     Io(io::Error),
 
@@ -43,6 +46,7 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Error::UnsupportedFormat => write!(f, "Unsupported format"),
             Error::Io(e) => write!(f, "I/O error: {}", e),
             Error::Eof => write!(f, "End of file"),
             Error::FileHeaderNotFound => write!(f, "File header not found"),

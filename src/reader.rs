@@ -16,12 +16,12 @@ pub(crate) enum Reader {
 }
 
 impl Reader {
-    pub(crate) fn new(format: &str) -> Option<Self> {
+    pub(crate) fn new(format: &str) -> Result<Self, Error> {
         match format.to_lowercase().as_str() {
-            "bin" | "binary" => Some(Reader::BinReader(BinReader(false))),
-            "csv" => Some(Reader::CsvReader(CsvReader(false))),
-            "txt" | "text" => Some(Reader::TxtReader(TxtReader)),
-            _ => None,
+            "bin" | "binary" => Ok(Reader::BinReader(BinReader(false))),
+            "csv" => Ok(Reader::CsvReader(CsvReader(false))),
+            "txt" | "text" => Ok(Reader::TxtReader(TxtReader)),
+            _ => Err(Error::UnsupportedFormat),
         }
     }
 
@@ -333,21 +333,21 @@ mod tests {
     #[test]
     fn create_bin_reader() {
         let reader = Reader::new("bin");
-        assert!(reader.is_some());
+        assert!(reader.is_ok());
         assert!(matches!(reader.unwrap(), Reader::BinReader(r) if r.0 == false));
     }
 
     #[test]
     fn create_csv_reader() {
         let reader = Reader::new("csv");
-        assert!(reader.is_some());
+        assert!(reader.is_ok());
         assert!(matches!(reader.unwrap(), Reader::CsvReader(r) if r.0 == false));
     }
 
     #[test]
     fn create_txt_reader() {
         let reader = Reader::new("txt");
-        assert!(reader.is_some());
+        assert!(reader.is_ok());
         assert!(matches!(reader.unwrap(), Reader::TxtReader(_)));
     }
 

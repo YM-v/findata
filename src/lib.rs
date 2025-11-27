@@ -60,10 +60,11 @@ pub struct TrReader<R: io::Read> {
 
 impl<R: io::Read> TrReader<R> {
     /// Creates a new financial data reader for the specified format and input.
-    pub fn new(format: &str, input: R) -> Option<Self> {
+    /// If the specified format is not supported, Error::UnsupportedFormat will be returned.
+    pub fn new(format: &str, input: R) -> Result<Self, Error> {
         let reader = Reader::new(format)?;
         let input = io::BufReader::new(input);
-        Some(Self { reader, input })
+        Ok(Self { reader, input })
     }
 
     /// Reads a transaction from the input.
@@ -114,10 +115,11 @@ pub struct TrWriter<W: io::Write> {
 
 impl<W: io::Write> TrWriter<W> {
     /// Creates a new financial data writer for the specified format and output.
-    pub fn new(format: &str, output: W) -> Option<Self> {
+    /// If the specified format is not supported, Error::UnsupportedFormat will be returned.
+    pub fn new(format: &str, output: W) -> Result<Self, Error> {
         let writer = Writer::new(format)?;
         let output = io::BufWriter::new(output);
-        Some(Self { writer, output })
+        Ok(Self { writer, output })
     }
 
     /// Write a transaction to the output.
