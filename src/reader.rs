@@ -191,7 +191,7 @@ impl Read for CsvReader {
             }
         }
 
-        let parts: Vec<&str> = line.trim().split(',').collect();
+        let parts: Vec<&str> = line.trim().splitn(8, ',').collect();
         if parts.len() != 8 {
             return Err(Error::InvalidData("Invalid CSV line".to_string()));
         }
@@ -618,6 +618,46 @@ mod tests {
         let result = reader.read(&mut buf);
         assert!(result.is_err());
         assert!(matches!(result.err().unwrap(), Error::InvalidData(_)));
+
+        let result = reader.read(&mut buf);
+        assert!(result.is_err());
+        assert!(matches!(result.err().unwrap(), Error::Eof));
+    }
+
+    #[test]
+    fn read_from_csv_reader_5() {
+        #[rustfmt::skip]
+        let mut buf = io::Cursor::new(concat!(
+            "TX_ID,TX_TYPE,FROM_USER_ID,TO_USER_ID,AMOUNT,TIMESTAMP,STATUS,DESCRIPTION\n",
+            "4236,TRANSFER,26456,90835,8741,989784,FAILURE,\"Another, mortgage payment\"\n",
+            "134,WITHDRAWAL,315,2,55,373,PENDING,\"Car, loan,, repayment,\"\n",
+        ).as_bytes());
+
+        let mut reader = Reader::new("csv").unwrap();
+
+        let result = reader.read(&mut buf);
+        assert!(result.is_ok());
+        let tr = result.unwrap();
+        assert_eq!(tr.tx_id, 4236);
+        assert_eq!(tr.tx_type, 1);
+        assert_eq!(tr.from_user_id, 26456);
+        assert_eq!(tr.to_user_id, 90835);
+        assert_eq!(tr.amount, 8741);
+        assert_eq!(tr.timestamp, 989784);
+        assert_eq!(tr.status, 1);
+        assert!(tr.description == "Another, mortgage payment");
+
+        let result = reader.read(&mut buf);
+        assert!(result.is_ok());
+        let tr = result.unwrap();
+        assert_eq!(tr.tx_id, 134);
+        assert_eq!(tr.tx_type, 2);
+        assert_eq!(tr.from_user_id, 315);
+        assert_eq!(tr.to_user_id, 2);
+        assert_eq!(tr.amount, 55);
+        assert_eq!(tr.timestamp, 373);
+        assert_eq!(tr.status, 2);
+        assert!(tr.description == "Car, loan,, repayment,");
 
         let result = reader.read(&mut buf);
         assert!(result.is_err());
