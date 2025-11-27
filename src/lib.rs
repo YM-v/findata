@@ -1,3 +1,16 @@
+#![warn(missing_docs)]
+
+//! Financial Data Reading and Writing Library
+//!
+//! The library contains two structures:
+//! - `TrReader` - reads data from any input implementing the std::io::Read trait.
+//! - `TrWriter` - writes data to any output implementing the std::io::Write trait.
+//!
+//! The library supports three data formats:
+//! - `YPBankBinFormat` (`bin`, `binary`)
+//! - `YPBankCsvFormat` (`csv`)
+//! - `YPBankTextFormat` (`txt`, `text`)
+
 use std::io;
 use std::io::Write;
 
