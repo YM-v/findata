@@ -15,11 +15,14 @@ pub(crate) enum Writer {
 
 impl Writer {
     pub(crate) fn new(format: &str) -> Result<Self, Error> {
-        match format.to_lowercase().as_str() {
-            "bin" | "binary" => Ok(Writer::BinWriter(BinWriter)),
-            "csv" => Ok(Writer::CsvWriter(CsvWriter(false))),
-            "txt" | "text" => Ok(Writer::TxtWriter(TxtWriter)),
-            _ => Err(Error::UnsupportedFormat),
+        if format.eq_ignore_ascii_case("bin") || format.eq_ignore_ascii_case("binary") {
+            Ok(Writer::BinWriter(BinWriter))
+        } else if format.eq_ignore_ascii_case("csv") {
+            Ok(Writer::CsvWriter(CsvWriter(false)))
+        } else if format.eq_ignore_ascii_case("txt") || format.eq_ignore_ascii_case("text") {
+            Ok(Writer::TxtWriter(TxtWriter))
+        } else {
+            Err(Error::UnsupportedFormat)
         }
     }
 

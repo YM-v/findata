@@ -17,11 +17,14 @@ pub(crate) enum Reader {
 
 impl Reader {
     pub(crate) fn new(format: &str) -> Result<Self, Error> {
-        match format.to_lowercase().as_str() {
-            "bin" | "binary" => Ok(Reader::BinReader(BinReader(false))),
-            "csv" => Ok(Reader::CsvReader(CsvReader(false))),
-            "txt" | "text" => Ok(Reader::TxtReader(TxtReader)),
-            _ => Err(Error::UnsupportedFormat),
+        if format.eq_ignore_ascii_case("bin") || format.eq_ignore_ascii_case("binary") {
+            Ok(Reader::BinReader(BinReader(false)))
+        } else if format.eq_ignore_ascii_case("csv") {
+            Ok(Reader::CsvReader(CsvReader(false)))
+        } else if format.eq_ignore_ascii_case("txt") || format.eq_ignore_ascii_case("text") {
+            Ok(Reader::TxtReader(TxtReader))
+        } else {
+            Err(Error::UnsupportedFormat)
         }
     }
 
