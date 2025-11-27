@@ -3,6 +3,8 @@ use std::io;
 use byteorder::{BigEndian, WriteBytesExt};
 
 use crate::Error;
+use crate::TrStatus;
+use crate::TrType;
 use crate::Transaction;
 
 pub(crate) enum Writer {
@@ -12,12 +14,15 @@ pub(crate) enum Writer {
 }
 
 impl Writer {
-    pub(crate) fn new(format: &str) -> Option<Self> {
-        match format.to_lowercase().as_str() {
-            "bin" | "binary" => Some(Writer::BinWriter(BinWriter)),
-            "csv" => Some(Writer::CsvWriter(CsvWriter(false))),
-            "txt" | "text" => Some(Writer::TxtWriter(TxtWriter)),
-            _ => None,
+    pub(crate) fn new(format: &str) -> Result<Self, Error> {
+        if format.eq_ignore_ascii_case("bin") || format.eq_ignore_ascii_case("binary") {
+            Ok(Writer::BinWriter(BinWriter))
+        } else if format.eq_ignore_ascii_case("csv") {
+            Ok(Writer::CsvWriter(CsvWriter(false)))
+        } else if format.eq_ignore_ascii_case("txt") || format.eq_ignore_ascii_case("text") {
+            Ok(Writer::TxtWriter(TxtWriter))
+        } else {
+            Err(Error::UnsupportedFormat)
         }
     }
 
@@ -43,40 +48,44 @@ trait Write {
 }
 
 use crate::reader::BIN_MAGIC;
+use crate::reader::BIN_MAX_DESC_LEN;
+use crate::reader::BIN_MIN_RECORD_SIZE;
 use crate::reader::CSV_HEADER;
 
 impl Write for BinWriter {
     fn write(&mut self, tr: &Transaction, output: &mut impl io::Write) -> Result<(), Error> {
-        output.write(BIN_MAGIC)?;
-        output.write_u32::<BigEndian>(46 + (tr.description.len() as u32))?;
+        if tr.description.len() > BIN_MAX_DESC_LEN {
+            return Err(Error::DescriptionTooLong);
+        }
+        output.write_all(BIN_MAGIC)?;
+        output.write_u32::<BigEndian>(BIN_MIN_RECORD_SIZE + (tr.description.len() as u32))?;
         output.write_u64::<BigEndian>(tr.tx_id)?;
-        output.write_u8(tr.tx_type)?;
+        output.write_u8(tr.tx_type as u8)?;
         output.write_u64::<BigEndian>(tr.from_user_id)?;
         output.write_u64::<BigEndian>(tr.to_user_id)?;
         output.write_u64::<BigEndian>(tr.amount)?;
         output.write_u64::<BigEndian>(tr.timestamp)?;
-        output.write_u8(tr.status)?;
+        output.write_u8(tr.status as u8)?;
         output.write_u32::<BigEndian>(tr.description.len() as u32)?;
-        output.write(tr.description.as_bytes())?;
+        output.write_all(tr.description.as_bytes())?;
+        output.flush()?;
         Ok(())
     }
 }
 
-fn get_tr_type_str(tr_type: u8) -> &'static str {
+fn get_tr_type_str(tr_type: TrType) -> &'static str {
     match tr_type {
-        0 => "DEPOSIT",
-        1 => "TRANSFER",
-        2 => "WITHDRAWAL",
-        _ => panic!("Unexpected transaction type"),
+        TrType::Deposit => "DEPOSIT",
+        TrType::Transfer => "TRANSFER",
+        TrType::Withdrawal => "WITHDRAWAL",
     }
 }
 
-fn get_tr_status_str(tr_status: u8) -> &'static str {
+fn get_tr_status_str(tr_status: TrStatus) -> &'static str {
     match tr_status {
-        0 => "SUCCESS",
-        1 => "FAILURE",
-        2 => "PENDING",
-        _ => panic!("Unexpected transaction status"),
+        TrStatus::Success => "SUCCESS",
+        TrStatus::Failure => "FAILURE",
+        TrStatus::Pending => "PENDING",
     }
 }
 
@@ -97,7 +106,7 @@ impl Write for CsvWriter {
             tr.amount,
             tr.timestamp,
             get_tr_status_str(tr.status),
-            tr.description
+            tr.description.replace("\"", "\"\"") // escape double-quotes according to RFC 4180
         )?;
 
         Ok(())
@@ -124,7 +133,7 @@ DESCRIPTION: "{}"
             tr.amount,
             tr.timestamp,
             get_tr_status_str(tr.status),
-            tr.description
+            tr.description.replace("\"", "\"\"") // escape double-quotes according to RFC 4180
         )?;
 
         Ok(())
@@ -138,21 +147,21 @@ mod tests {
     #[test]
     fn create_bin_writer() {
         let writer = Writer::new("bin");
-        assert!(writer.is_some());
+        assert!(writer.is_ok());
         assert!(matches!(writer.unwrap(), Writer::BinWriter(_)));
     }
 
     #[test]
     fn create_csv_writer() {
         let writer = Writer::new("csv");
-        assert!(writer.is_some());
+        assert!(writer.is_ok());
         assert!(matches!(writer.unwrap(), Writer::CsvWriter(w) if w.0 == false));
     }
 
     #[test]
     fn create_txt_writer() {
         let writer = Writer::new("txt");
-        assert!(writer.is_some());
+        assert!(writer.is_ok());
         assert!(matches!(writer.unwrap(), Writer::TxtWriter(_)));
     }
 
@@ -163,12 +172,12 @@ mod tests {
 
         let tr = Transaction {
             tx_id: 178,
-            tx_type: 1,
+            tx_type: TrType::Transfer,
             from_user_id: 500,
             to_user_id: 200,
             amount: 100000,
             timestamp: 8000,
-            status: 2,
+            status: TrStatus::Pending,
             description: "Description ???".to_string(),
         };
 
@@ -199,12 +208,12 @@ mod tests {
 
         let tr = Transaction {
             tx_id: 178,
-            tx_type: 1,
+            tx_type: TrType::Transfer,
             from_user_id: 500,
             to_user_id: 200,
             amount: 100000,
             timestamp: 8000,
-            status: 2,
+            status: TrStatus::Pending,
             description: "Description ???".to_string(),
         };
 
@@ -219,18 +228,44 @@ mod tests {
     }
 
     #[test]
+    fn write_to_csv_writer_2() {
+        let mut buf = io::Cursor::new(Vec::new());
+        let mut writer = Writer::new("csv").unwrap();
+
+        let tr = Transaction {
+            tx_id: 178,
+            tx_type: TrType::Transfer,
+            from_user_id: 500,
+            to_user_id: 200,
+            amount: 100000,
+            timestamp: 8000,
+            status: TrStatus::Pending,
+            description: "\"Hello\", Yuriy\nHow \"are\" you!".to_string(),
+        };
+
+        let result = writer.write(&tr, &mut buf);
+        assert!(result.is_ok());
+        let data = buf.into_inner();
+        #[rustfmt::skip]
+        let expected =
+            b"TX_ID,TX_TYPE,FROM_USER_ID,TO_USER_ID,AMOUNT,TIMESTAMP,STATUS,DESCRIPTION\n\
+            178,TRANSFER,500,200,100000,8000,PENDING,\"\"\"Hello\"\", Yuriy\nHow \"\"are\"\" you!\"\n";
+        assert_eq!(data, expected);
+    }
+
+    #[test]
     fn write_to_txt_writer_1() {
         let mut buf = io::Cursor::new(Vec::new());
         let mut writer = Writer::new("txt").unwrap();
 
         let tr = Transaction {
             tx_id: 178,
-            tx_type: 1,
+            tx_type: TrType::Transfer,
             from_user_id: 500,
             to_user_id: 200,
             amount: 100000,
             timestamp: 8000,
-            status: 2,
+            status: TrStatus::Pending,
             description: "Description ???".to_string(),
         };
 
@@ -247,6 +282,39 @@ mod tests {
             TIMESTAMP: 8000\n\
             STATUS: PENDING\n\
             DESCRIPTION: \"Description ???\"\n\
+            \n";
+        assert_eq!(data, expected);
+    }
+
+    #[test]
+    fn write_to_txt_writer_2() {
+        let mut buf = io::Cursor::new(Vec::new());
+        let mut writer = Writer::new("txt").unwrap();
+
+        let tr = Transaction {
+            tx_id: 178,
+            tx_type: TrType::Transfer,
+            from_user_id: 500,
+            to_user_id: 200,
+            amount: 100000,
+            timestamp: 8000,
+            status: TrStatus::Pending,
+            description: "\"Hello\", Yuriy\nHow \"are\" you!".to_string(),
+        };
+
+        let result = writer.write(&tr, &mut buf);
+        assert!(result.is_ok());
+        let data = buf.into_inner();
+        #[rustfmt::skip]
+        let expected =
+            b"TX_ID: 178\n\
+            TX_TYPE: TRANSFER\n\
+            FROM_USER_ID: 500\n\
+            TO_USER_ID: 200\n\
+            AMOUNT: 100000\n\
+            TIMESTAMP: 8000\n\
+            STATUS: PENDING\n\
+            DESCRIPTION: \"\"\"Hello\"\", Yuriy\nHow \"\"are\"\" you!\"\n\
             \n";
         assert_eq!(data, expected);
     }

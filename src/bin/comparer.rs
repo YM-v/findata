@@ -66,7 +66,7 @@ fn main() -> ExitCode {
 
     let format1 = matches.get_one::<String>("format1").expect("required");
 
-    let reader1 = if let Some(reader) = TrReader::new(format1, file1) {
+    let reader1 = if let Ok(reader) = TrReader::new(format1, file1) {
         reader
     } else {
         eprintln!("'{format1}' format is not supported for the file no. 1");
@@ -75,7 +75,7 @@ fn main() -> ExitCode {
 
     let format2 = matches.get_one::<String>("format2").expect("required");
 
-    let reader2 = if let Some(reader) = TrReader::new(format2, file2) {
+    let reader2 = if let Ok(reader) = TrReader::new(format2, file2) {
         reader
     } else {
         eprintln!("'{format2}' format is not supported for the file no. 2");
@@ -83,7 +83,7 @@ fn main() -> ExitCode {
     };
 
     let mut diff_writer =
-        TrWriter::new("txt", io::stdout()).expect("'txt' writer must be available");
+        TrWriter::new("txt", io::stdout().lock()).expect("'txt' writer must be available");
 
     let mut it1 = reader1.transactions();
     let mut it2 = reader2.transactions();

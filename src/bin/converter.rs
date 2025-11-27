@@ -50,7 +50,7 @@ fn main() -> ExitCode {
 
     let input = matches.get_one::<String>("input").expect("default");
     let input: Box<dyn io::Read> = if input.is_empty() {
-        Box::new(io::stdin())
+        Box::new(io::stdin().lock())
     } else {
         match File::open(input) {
             Ok(file) => Box::new(file),
@@ -63,7 +63,7 @@ fn main() -> ExitCode {
 
     let output = matches.get_one::<String>("output").expect("default");
     let output: Box<dyn io::Write> = if output.is_empty() {
-        Box::new(io::stdout())
+        Box::new(io::stdout().lock())
     } else {
         match File::create(output) {
             Ok(file) => Box::new(file),
@@ -76,7 +76,7 @@ fn main() -> ExitCode {
 
     let input_format = matches.get_one::<String>("input-format").expect("required");
 
-    let reader = if let Some(reader) = TrReader::new(input_format, input) {
+    let reader = if let Ok(reader) = TrReader::new(input_format, input) {
         reader
     } else {
         eprintln!("'{input_format}' format is not supported for the input file");
@@ -87,7 +87,7 @@ fn main() -> ExitCode {
         .get_one::<String>("output-format")
         .expect("required");
 
-    let mut writer = if let Some(writer) = TrWriter::new(output_format, output) {
+    let mut writer = if let Ok(writer) = TrWriter::new(output_format, output) {
         writer
     } else {
         eprintln!("'{output_format}' format is not supported for the output file");

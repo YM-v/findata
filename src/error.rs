@@ -4,6 +4,9 @@ use std::io;
 /// Transaction read/write errors
 #[derive(Debug)]
 pub enum Error {
+    /// Unsupported format for reading or writing
+    UnsupportedFormat,
+
     /// I/O errors received from the I/O library.
     Io(io::Error),
 
@@ -19,6 +22,9 @@ pub enum Error {
 
     /// Invalid record size value in binary format.
     InvalidRecordSize,
+
+    /// The description length exceeds the allowed limit.
+    DescriptionTooLong,
 
     /// The transaction data is invalid.
     /// Details are in the internal string.
@@ -43,11 +49,13 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Error::UnsupportedFormat => write!(f, "Unsupported format"),
             Error::Io(e) => write!(f, "I/O error: {}", e),
             Error::Eof => write!(f, "End of file"),
             Error::FileHeaderNotFound => write!(f, "File header not found"),
             Error::UnexpectedData(sz) => write!(f, "Unexpected data ({} byte(s))", sz),
             Error::InvalidRecordSize => write!(f, "Invalid record size"),
+            Error::DescriptionTooLong => write!(f, "Description too long"),
             Error::InvalidData(s) => write!(f, "Invalid data: {}", s),
         }
     }

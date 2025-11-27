@@ -1,3 +1,16 @@
+#![warn(missing_docs)]
+
+//! Financial Data Reading and Writing Library
+//!
+//! The library contains two structures:
+//! - `TrReader` - reads data from any input implementing the std::io::Read trait.
+//! - `TrWriter` - writes data to any output implementing the std::io::Write trait.
+//!
+//! The library supports three data formats:
+//! - `YPBankBinFormat` (`bin`, `binary`)
+//! - `YPBankCsvFormat` (`csv`)
+//! - `YPBankTextFormat` (`txt`, `text`)
+
 use std::io;
 use std::io::Write;
 
@@ -14,13 +27,29 @@ use writer::Writer;
 #[derive(Debug, PartialEq)]
 pub struct Transaction {
     tx_id: u64,
-    tx_type: u8,
+    tx_type: TrType,
     from_user_id: u64,
     to_user_id: u64,
     amount: u64,
     timestamp: u64,
-    status: u8,
+    status: TrStatus,
     description: String,
+}
+
+#[derive(Debug, PartialEq, Copy, Clone)]
+#[repr(u8)]
+pub(crate) enum TrType {
+    Deposit = 0,
+    Transfer = 1,
+    Withdrawal = 2,
+}
+
+#[derive(Debug, PartialEq, Copy, Clone)]
+#[repr(u8)]
+pub(crate) enum TrStatus {
+    Success = 0,
+    Failure = 1,
+    Pending = 2,
 }
 
 /// Financial data reader.
@@ -31,10 +60,11 @@ pub struct TrReader<R: io::Read> {
 
 impl<R: io::Read> TrReader<R> {
     /// Creates a new financial data reader for the specified format and input.
-    pub fn new(format: &str, input: R) -> Option<Self> {
+    /// If the specified format is not supported, Error::UnsupportedFormat will be returned.
+    pub fn new(format: &str, input: R) -> Result<Self, Error> {
         let reader = Reader::new(format)?;
         let input = io::BufReader::new(input);
-        Some(Self { reader, input })
+        Ok(Self { reader, input })
     }
 
     /// Reads a transaction from the input.
@@ -85,10 +115,11 @@ pub struct TrWriter<W: io::Write> {
 
 impl<W: io::Write> TrWriter<W> {
     /// Creates a new financial data writer for the specified format and output.
-    pub fn new(format: &str, output: W) -> Option<Self> {
+    /// If the specified format is not supported, Error::UnsupportedFormat will be returned.
+    pub fn new(format: &str, output: W) -> Result<Self, Error> {
         let writer = Writer::new(format)?;
         let output = io::BufWriter::new(output);
-        Some(Self { writer, output })
+        Ok(Self { writer, output })
     }
 
     /// Write a transaction to the output.
