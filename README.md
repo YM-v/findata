@@ -17,6 +17,16 @@ The library supports three data formats:
 Converts data from any supported format to any other supported format.
 Supports both files and standard input/output streams.
 
+Usage:
+`converter [--input=<file>] --input-format=<format> [--output=<file>] --output-format=<format>`
+
+By default, `stdin` is used as `input` and `stdout` is used as `output`.
+
 #### Data Comparison Utility
 
 Compares data files (possibly in different formats) with each other.
+
+Usage:
+`comparer --file1=<file> --format1=<format>  --file2=<file> --format2=<format>`
+
+The comparison results are output to `stdout`.
